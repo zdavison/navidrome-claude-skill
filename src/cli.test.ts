@@ -41,3 +41,22 @@ describe("NavidromeClient", () => {
     expect(err.code).toBe(40);
   });
 });
+
+describe("playlist batching", () => {
+  test("create sends at most BATCH ids per request, then adds the rest", async () => {
+    const { createPlaylist, BATCH } = await import("./commands");
+    const calls: { endpoint: string; ids: number }[] = [];
+    const fake = (async (u: string) => {
+      const url = new URL(u);
+      const endpoint = url.pathname.split("/").pop()!.replace(".view", "");
+      calls.push({ endpoint, ids: url.searchParams.getAll("songId").length + url.searchParams.getAll("songIdToAdd").length });
+      return new Response(JSON.stringify({ "subsonic-response": { status: "ok", playlist: { id: "p1" } } }));
+    }) as any;
+    const c = new NavidromeClient({ baseUrl: "https://nd", user: "u", pass: "p", downloadDir: "/tmp" }, fake);
+    const ids = Array.from({ length: BATCH * 2 + 7 }, (_, i) => `s${i}`);
+    const r = await createPlaylist(c, "Big", ids);
+    expect(r.songs).toBe(ids.length);
+    expect(calls.map((x) => x.endpoint)).toEqual(["createPlaylist", "updatePlaylist", "updatePlaylist"]);
+    expect(calls.map((x) => x.ids)).toEqual([BATCH, BATCH, 7]);
+  });
+});

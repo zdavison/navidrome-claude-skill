@@ -91,15 +91,28 @@ export async function showPlaylist(c: NavidromeClient, nameOrId: string, limit =
   return out;
 }
 
+/** Song ids per request. Subsonic takes ids as query params, so hundreds at once exceed URL limits (HTTP 414). */
+export const BATCH = 50;
+
+async function addInBatches(c: NavidromeClient, playlistId: string, songIds: string[]) {
+  for (let i = 0; i < songIds.length; i += BATCH)
+    await c.call("updatePlaylist", { playlistId, songIdToAdd: songIds.slice(i, i + BATCH) });
+}
+
 export async function createPlaylist(c: NavidromeClient, name: string, songIds: string[]) {
-  const r = await c.call("createPlaylist", { name, songId: songIds });
-  return { created: name, id: r.playlist?.id, songs: songIds.length };
+  const r = await c.call("createPlaylist", { name, songId: songIds.slice(0, BATCH) });
+  const id = r.playlist?.id;
+  if (songIds.length > BATCH) {
+    if (!id) throw new Error("server did not return the new playlist id; cannot add the remaining songs");
+    await addInBatches(c, id, songIds.slice(BATCH));
+  }
+  return { created: name, id, songs: songIds.length };
 }
 
 export async function addToPlaylist(c: NavidromeClient, nameOrId: string, songIds: string[]) {
   if (!songIds.length) throw new Error("playlist add needs at least one --items <id>");
   const p = await findPlaylist(c, nameOrId);
-  await c.call("updatePlaylist", { playlistId: p.id, songIdToAdd: songIds });
+  await addInBatches(c, p.id, songIds);
   return { playlist: p.name, added: songIds.length };
 }
 

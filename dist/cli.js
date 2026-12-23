@@ -154,15 +154,26 @@ async function showPlaylist(c, nameOrId, limit = 100) {
     out.note = `showing ${limit} of ${entries.length}; raise --limit`;
   return out;
 }
+var BATCH = 50;
+async function addInBatches(c, playlistId, songIds) {
+  for (let i = 0;i < songIds.length; i += BATCH)
+    await c.call("updatePlaylist", { playlistId, songIdToAdd: songIds.slice(i, i + BATCH) });
+}
 async function createPlaylist(c, name, songIds) {
-  const r = await c.call("createPlaylist", { name, songId: songIds });
-  return { created: name, id: r.playlist?.id, songs: songIds.length };
+  const r = await c.call("createPlaylist", { name, songId: songIds.slice(0, BATCH) });
+  const id = r.playlist?.id;
+  if (songIds.length > BATCH) {
+    if (!id)
+      throw new Error("server did not return the new playlist id; cannot add the remaining songs");
+    await addInBatches(c, id, songIds.slice(BATCH));
+  }
+  return { created: name, id, songs: songIds.length };
 }
 async function addToPlaylist(c, nameOrId, songIds) {
   if (!songIds.length)
     throw new Error("playlist add needs at least one --items <id>");
   const p = await findPlaylist(c, nameOrId);
-  await c.call("updatePlaylist", { playlistId: p.id, songIdToAdd: songIds });
+  await addInBatches(c, p.id, songIds);
   return { playlist: p.name, added: songIds.length };
 }
 async function scanStatus(c) {
