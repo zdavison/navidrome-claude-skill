@@ -1,0 +1,8 @@
+{
+  "name": "navidrome",
+  "description": "Search a Navidrome music library, list recent additions, manage playlists, trigger rescans and download tracks via the Subsonic API. Run setup.ts to configure your server and login.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Zachary Davison"
+  }
+}
